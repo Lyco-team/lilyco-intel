@@ -1,9 +1,9 @@
 use std::path::{Path, PathBuf};
 
 use intel_connectors::{
-    build_http_client, download_crates_dump, harvest_crates_io, harvest_github,
-    harvest_github_rising, harvest_hn, harvest_local_markdown, harvest_npm, harvest_pypi_package,
-    parse_crates_dump_file,
+    build_http_client, build_streaming_client, download_crates_dump, harvest_crates_io,
+    harvest_github, harvest_github_rising, harvest_hn, harvest_local_markdown, harvest_npm,
+    harvest_pypi_package, parse_crates_dump_file,
 };
 use intel_core::{expand_query, IntelItem, RankingConfig, SynonymConfig};
 use intel_index::{IndexError, IntelStore};
@@ -178,7 +178,7 @@ impl AppContext {
                     }
                 })?;
                 let dest = self.data_dir.join("crates-db-dump.tar.gz");
-                let client = build_http_client()?;
+                let client = build_streaming_client()?;
                 let bytes = download_crates_dump(&client, url, &dest).await?;
                 (dest, Some(bytes))
             }

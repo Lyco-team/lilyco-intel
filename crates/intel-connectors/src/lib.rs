@@ -40,10 +40,24 @@ pub struct HarvestOutcome {
 pub fn build_http_client() -> Result<Client, ConnectorError> {
     Client::builder()
         .user_agent(USER_AGENT)
-        .timeout(Duration::from_secs(15))
+        .connect_timeout(Duration::from_secs(15))
+        .timeout(Duration::from_secs(20))
         .build()
         .map_err(|error| ConnectorError::Http {
             source_name: "client_init",
+            error,
+        })
+}
+
+/// Streaming client for large archive downloads (no short total-request timeout).
+pub fn build_streaming_client() -> Result<Client, ConnectorError> {
+    Client::builder()
+        .user_agent(USER_AGENT)
+        .connect_timeout(Duration::from_secs(20))
+        .read_timeout(Duration::from_secs(90))
+        .build()
+        .map_err(|error| ConnectorError::Http {
+            source_name: "stream_client_init",
             error,
         })
 }
