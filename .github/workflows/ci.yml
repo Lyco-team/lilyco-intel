@@ -1,0 +1,20 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Check intel-core no_std
+        run: cargo check -p intel-core --no-default-features
+      - name: Run workspace tests
+        run: cargo test --workspace
+      - name: Check formatting & clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings

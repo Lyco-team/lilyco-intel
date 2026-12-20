@@ -1,0 +1,23 @@
+# Externalized 6-signal high-value ranking configuration for lilyco-intel.
+# Adjust weights without recompiling via `--config-dir`.
+
+[weights]
+relevance = 2.5
+freshness = 1.4
+momentum = 1.6
+license = 1.0
+corroboration = 0.8
+noise_penalty = 1.2
+
+[thresholds]
+fresh_days = 180
+stale_days = 540
+hidden_gem_min_recent_downloads = 5000
+hidden_gem_max_stars = 200
+min_description_chars = 16
+
+[license_scores]
+permissive = 1.0
+weak_copyleft = 0.4
+strong_copyleft = -1.2
+unknown = -0.2

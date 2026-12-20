@@ -1,0 +1,34 @@
+# Externalized multilingual & domain-jargon query expansion dictionary.
+# Each group expands any matching term into cross-language equivalents for high-recall retrieval.
+
+[[groups]]
+concept = "floating_overlay"
+terms = ["悬浮窗", "桌面歌词", "置顶窗口", "鼠标穿透", "overlay", "always-on-top", "layer-shell", "click-through", "floating window"]
+
+[[groups]]
+concept = "system_tray"
+terms = ["系统托盘", "托盘图标", "状态栏", "tray", "tray-icon", "StatusNotifierItem", "ksni", "menubar"]
+
+[[groups]]
+concept = "global_shortcut"
+terms = ["全局快捷键", "热键", "快捷键", "global-hotkey", "hotkey", "shortcut", "GlobalShortcuts", "handy-keys"]
+
+[[groups]]
+concept = "media_controls"
+terms = ["媒体控制", "播放控制", "切歌", "歌词同步", "media controls", "SMTC", "MPRIS", "NowPlaying", "souvlaki"]
+
+[[groups]]
+concept = "cross_language_ffi"
+terms = ["跨语言", "多语言调用", "FFI", "C ABI", "UniFFI", "Diplomat", "interprocess", "IPC", "sidecar", "WASM Component Model"]
+
+[[groups]]
+concept = "desktop_portal"
+terms = ["系统交互", "桌面接口", "系统通知", "剪贴板", "文件弹窗", "desktop portal", "ashpd", "arboard", "rfd", "notify-rust", "waterkit"]
+
+[[groups]]
+concept = "fulltext_search"
+terms = ["全文检索", "中文分词", "搜索引擎", "精排", "tantivy", "BM25", "ngram", "lilyco-search", "rerank"]
+
+[[groups]]
+concept = "llm_fingerprint"
+terms = ["模型指纹", "模型检测", "渠道验真", "fingerprint", "lmfpd", "dubias"]

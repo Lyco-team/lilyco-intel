@@ -1,0 +1,19 @@
+[package]
+name = "intel-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "lilyco-intel"
+path = "src/main.rs"
+
+[dependencies]
+clap.workspace = true
+intel-connectors = { path = "../intel-connectors" }
+intel-core = { path = "../intel-core" }
+intel-index = { path = "../intel-index" }
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio.workspace = true

@@ -1,0 +1,129 @@
+use std::path::{Path, PathBuf};
+
+use intel_connectors::{
+    build_http_client, harvest_crates_io, harvest_github, harvest_local_markdown, harvest_npm,
+};
+use intel_core::{expand_query, IntelItem, RankingConfig, SynonymConfig};
+use intel_index::{IndexError, IntelStore};
+use serde::Serialize;
+
+#[derive(Debug, thiserror::Error)]
+pub enum AppError {
+    #[error("config error: {0}")]
+    Config(#[from] intel_core::config::ConfigError),
+    #[error("index error: {0}")]
+    Index(#[from] IndexError),
+    #[error("connector error: {0}")]
+    Connector(#[from] intel_connectors::ConnectorError),
+}
+
+// Harvest request DTO (>4 fields for multi-source + local markdown inputs).
+pub struct HarvestRequest {
+    pub query: String,
+    pub sources: Vec<String>,
+    pub limit: usize,
+    pub local_md: Option<PathBuf>,
+    pub expand: bool,
+}
+
+#[derive(Debug, Serialize)]
+pub struct HarvestSummary {
+    pub query: String,
+    pub queries_used: Vec<String>,
+    pub ingested: usize,
+    pub warnings: Vec<String>,
+}
+
+pub struct AppContext {
+    pub data_dir: PathBuf,
+    pub ranking: RankingConfig,
+    pub synonyms: SynonymConfig,
+}
+
+impl AppContext {
+    pub fn load(data_dir: PathBuf, config_dir: Option<&Path>) -> Result<Self, AppError> {
+        let ranking = match config_dir {
+            Some(dir) if dir.join("ranking.toml").exists() => {
+                RankingConfig::load_from_path(&dir.join("ranking.toml"))?
+            }
+            _ => RankingConfig::load_default()?,
+        };
+        let synonyms = match config_dir {
+            Some(dir) if dir.join("synonyms.toml").exists() => {
+                SynonymConfig::load_from_path(&dir.join("synonyms.toml"))?
+            }
+            _ => SynonymConfig::load_default()?,
+        };
+        Ok(Self {
+            data_dir,
+            ranking,
+            synonyms,
+        })
+    }
+
+    pub fn open_store(&self) -> Result<IntelStore, AppError> {
+        Ok(IntelStore::open(&self.data_dir)?)
+    }
+
+    pub async fn run_harvest(&self, req: HarvestRequest) -> Result<HarvestSummary, AppError> {
+        let client = build_http_client()?;
+        let gh_token = std::env::var("GITHUB_TOKEN").ok();
+        let queries_used = if req.expand {
+            expand_query(&req.query, &self.synonyms, 4).queries
+        } else if req.query.trim().is_empty() {
+            vec![]
+        } else {
+            vec![req.query.trim().to_string()]
+        };
+
+        let mut collected: Vec<IntelItem> = Vec::new();
+        let mut warnings: Vec<String> = Vec::new();
+
+        for src in &req.sources {
+            match src.as_str() {
+                "crates" | "crates_io" => {
+                    for q in &queries_used {
+                        match harvest_crates_io(&client, q, req.limit).await {
+                            Ok(items) => collected.extend(items),
+                            Err(err) => warnings.push(format!("crates.io({q}): {err}")),
+                        }
+                    }
+                }
+                "github" => {
+                    for q in &queries_used {
+                        match harvest_github(&client, q, req.limit, gh_token.as_deref()).await {
+                            Ok(items) => collected.extend(items),
+                            Err(err) => warnings.push(format!("github({q}): {err}")),
+                        }
+                    }
+                }
+                "npm" => {
+                    for q in &queries_used {
+                        match harvest_npm(&client, q, req.limit).await {
+                            Ok(items) => collected.extend(items),
+                            Err(err) => warnings.push(format!("npm({q}): {err}")),
+                        }
+                    }
+                }
+                "local" => {
+                    if let Some(path) = &req.local_md {
+                        match harvest_local_markdown(path) {
+                            Ok(items) => collected.extend(items),
+                            Err(err) => warnings.push(format!("local({}): {err}", path.display())),
+                        }
+                    }
+                }
+                other => warnings.push(format!("unknown source ignored: {other}")),
+            }
+        }
+
+        let mut store = self.open_store()?;
+        let ingested = store.upsert_batch(collected)?;
+        Ok(HarvestSummary {
+            query: req.query,
+            queries_used,
+            ingested,
+            warnings,
+        })
+    }
+}
