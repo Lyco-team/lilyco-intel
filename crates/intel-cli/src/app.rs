@@ -1,5 +1,6 @@
 use std::path::{Path, PathBuf};
 
+use futures_util::stream::{self, StreamExt};
 use intel_connectors::{
     build_http_client, build_streaming_client, download_crates_dump, harvest_crates_io,
     harvest_github, harvest_github_rising, harvest_hn, harvest_local_markdown, harvest_npm,
@@ -87,59 +88,10 @@ impl AppContext {
 
         let mut collected: Vec<IntelItem> = Vec::new();
         let mut warnings: Vec<String> = Vec::new();
+        let mut remote_jobs: Vec<(String, String)> = Vec::new();
 
         for src in &req.sources {
             match src.as_str() {
-                "crates" | "crates_io" => {
-                    for q in &queries_used {
-                        match harvest_crates_io(&client, q, req.limit).await {
-                            Ok(items) => collected.extend(items),
-                            Err(err) => warnings.push(format!("crates.io({q}): {err}")),
-                        }
-                    }
-                }
-                "github" => {
-                    for q in &queries_used {
-                        match harvest_github(&client, q, req.limit, gh_token.as_deref()).await {
-                            Ok(items) => collected.extend(items),
-                            Err(err) => warnings.push(format!("github({q}): {err}")),
-                        }
-                    }
-                }
-                "github_rising" | "trending" => {
-                    for q in &queries_used {
-                        match harvest_github_rising(&client, q, req.limit, gh_token.as_deref()).await
-                        {
-                            Ok(items) => collected.extend(items),
-                            Err(err) => warnings.push(format!("github_rising({q}): {err}")),
-                        }
-                    }
-                }
-                "hn" | "hacker_news" => {
-                    for q in &queries_used {
-                        match harvest_hn(&client, q, req.limit).await {
-                            Ok(items) => collected.extend(items),
-                            Err(err) => warnings.push(format!("hn({q}): {err}")),
-                        }
-                    }
-                }
-                "pypi" => {
-                    for q in &queries_used {
-                        match harvest_pypi_package(&client, q).await {
-                            Ok(Some(item)) => collected.push(item),
-                            Ok(None) => {}
-                            Err(err) => warnings.push(format!("pypi({q}): {err}")),
-                        }
-                    }
-                }
-                "npm" => {
-                    for q in &queries_used {
-                        match harvest_npm(&client, q, req.limit).await {
-                            Ok(items) => collected.extend(items),
-                            Err(err) => warnings.push(format!("npm({q}): {err}")),
-                        }
-                    }
-                }
                 "local" => {
                     if let Some(path) = &req.local_md {
                         match harvest_local_markdown(path) {
@@ -148,7 +100,50 @@ impl AppContext {
                         }
                     }
                 }
+                "crates" | "crates_io" | "npm" | "hn" | "hacker_news" | "pypi" => {
+                    for q in queries_used.iter().filter(|q| q.is_ascii()) {
+                        remote_jobs.push((src.clone(), q.clone()));
+                    }
+                }
+                "github" | "github_rising" | "trending" => {
+                    for q in &queries_used {
+                        remote_jobs.push((src.clone(), q.clone()));
+                    }
+                }
                 other => warnings.push(format!("unknown source ignored: {other}")),
+            }
+        }
+
+        let limit = req.limit;
+        let outcomes = stream::iter(remote_jobs)
+            .map(|(src, q)| {
+                let client = client.clone();
+                let tok = gh_token.clone();
+                async move {
+                    let res = match src.as_str() {
+                        "crates" | "crates_io" => harvest_crates_io(&client, &q, limit).await,
+                        "github" => harvest_github(&client, &q, limit, tok.as_deref()).await,
+                        "github_rising" | "trending" => {
+                            harvest_github_rising(&client, &q, limit, tok.as_deref()).await
+                        }
+                        "npm" => harvest_npm(&client, &q, limit).await,
+                        "hn" | "hacker_news" => harvest_hn(&client, &q, limit).await,
+                        "pypi" => harvest_pypi_package(&client, &q)
+                            .await
+                            .map(|opt| opt.into_iter().collect()),
+                        _ => Ok(Vec::new()),
+                    };
+                    (src, q, res)
+                }
+            })
+            .buffer_unordered(4)
+            .collect::<Vec<_>>()
+            .await;
+
+        for (src, q, res) in outcomes {
+            match res {
+                Ok(items) => collected.extend(items),
+                Err(err) => warnings.push(format!("{src}({q}): {err}")),
             }
         }
 

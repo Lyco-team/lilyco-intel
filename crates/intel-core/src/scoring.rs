@@ -54,9 +54,15 @@ pub fn classify_health(item: &IntelItem, now_unix: i64, cfg: &RankingConfig) -> 
     if age_days > cfg.thresholds.stale_days {
         return HealthTag::Stale;
     }
-    let is_hidden_gem = item.metrics.recent_downloads
-        >= cfg.thresholds.hidden_gem_min_recent_downloads
-        && item.metrics.stars <= cfg.thresholds.hidden_gem_max_stars;
+    let is_hidden_gem = if item.metrics.stars > 0 {
+        item.metrics.recent_downloads >= cfg.thresholds.hidden_gem_min_recent_downloads
+            && item.metrics.stars <= cfg.thresholds.hidden_gem_max_stars
+    } else {
+        // Registries without GitHub star counts qualify only if >=50% of all-time downloads are recent.
+        item.metrics.recent_downloads >= cfg.thresholds.hidden_gem_min_recent_downloads
+            && item.metrics.total_downloads > 0
+            && item.metrics.recent_downloads.saturating_mul(2) >= item.metrics.total_downloads
+    };
     if is_hidden_gem {
         return HealthTag::HiddenGem;
     }

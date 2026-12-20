@@ -786,6 +786,7 @@ name = "intel-cli"
 version = "0.1.0"
 dependencies = [
  "clap",
+ "futures-util",
  "intel-connectors",
  "intel-core",
  "intel-index",

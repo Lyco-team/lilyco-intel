@@ -143,7 +143,7 @@ pub async fn harvest_crates_io(
             source: SourceKind::CratesIo,
             repo_url: row.repository,
             description: row.description.unwrap_or_default().trim().to_string(),
-            keywords: vec![query.to_string()],
+            keywords: Vec::new(),
             version: row.newest_version,
             license: None,
             metrics: MetricSnapshot {
@@ -232,7 +232,7 @@ pub async fn harvest_github(
             repo_url: Some(row.html_url.clone()),
             url: row.html_url,
             description: row.description.unwrap_or_default().trim().to_string(),
-            keywords: row.topics.unwrap_or_else(|| vec![query.to_string()]),
+            keywords: row.topics.unwrap_or_default(),
             version: None,
             license: row.license.and_then(|l| l.spdx_id),
             metrics: MetricSnapshot {
@@ -323,7 +323,7 @@ pub async fn harvest_npm(
                 url,
                 repo_url,
                 description: pkg.description.unwrap_or_default().trim().to_string(),
-                keywords: pkg.keywords.unwrap_or_else(|| vec![query.to_string()]),
+                keywords: pkg.keywords.unwrap_or_default(),
                 version: pkg.version,
                 license: None,
                 metrics: MetricSnapshot {
