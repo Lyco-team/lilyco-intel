@@ -57,6 +57,18 @@ enum Commands {
     },
     /// Show store statistics by source and index size
     Stats,
+    /// Import crates.io db-dump.tar.gz (local file or official static.crates.io URL) for full offline search
+    ImportCratesDump {
+        /// Local path to db-dump.tar.gz (if omitted, streams from --url)
+        #[arg(long)]
+        file: Option<PathBuf>,
+        /// Download URL when --file is not provided
+        #[arg(long, default_value = intel_connectors::DEFAULT_CRATES_DUMP_URL)]
+        url: String,
+        /// Top N crates by downloads to ingest (0 = all crates in dump)
+        #[arg(long, default_value_t = 20_000)]
+        limit: usize,
+    },
     /// Run MCP JSON-RPC 2.0 server over stdio for AI agents
     Mcp,
 }
@@ -193,6 +205,23 @@ async fn run(ctx: AppContext, command: Commands, as_json: bool) -> Result<(), St
                 "{}",
                 serde_json::to_string_pretty(&stats).map_err(|e| e.to_string())?
             );
+        }
+        Commands::ImportCratesDump { file, url, limit } => {
+            let summary = ctx
+                .run_import_crates_dump(file, &url, limit)
+                .await
+                .map_err(|e| e.to_string())?;
+            if as_json {
+                println!(
+                    "{}",
+                    serde_json::to_string_pretty(&summary).map_err(|e| e.to_string())?
+                );
+            } else {
+                println!(
+                    "Imported {} crates from {} (downloaded={:?} bytes)",
+                    summary.ingested, summary.source_path, summary.downloaded_bytes
+                );
+            }
         }
         Commands::Mcp => {
             mcp::serve_mcp_stdio(&ctx)

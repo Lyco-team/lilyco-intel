@@ -1,8 +1,12 @@
 #![forbid(unsafe_code)]
 
+pub mod dump;
+
 use std::fs;
 use std::path::Path;
 use std::time::Duration;
+
+pub use dump::{download_crates_dump, parse_crates_dump_file, DEFAULT_CRATES_DUMP_URL};
 
 use intel_core::{IntelItem, MetricSnapshot, SourceKind};
 use reqwest::Client;
