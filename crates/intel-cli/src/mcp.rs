@@ -63,6 +63,22 @@ struct AnalyzeArgs {
     limit: usize,
 }
 
+#[derive(Deserialize)]
+struct DumpImportArgs {
+    file: Option<String>,
+    #[serde(default = "default_dump_url")]
+    url: String,
+    #[serde(default = "default_dump_limit")]
+    limit: usize,
+}
+
+fn default_dump_url() -> String {
+    intel_connectors::DEFAULT_CRATES_DUMP_URL.to_string()
+}
+fn default_dump_limit() -> usize {
+    20_000
+}
+
 fn default_limit() -> usize {
     10
 }
@@ -117,6 +133,18 @@ fn tool_definitions() -> Value {
                 "name": "intel_stats",
                 "description": "Return local intelligence store counts by source and index size in bytes.",
                 "inputSchema": { "type": "object", "properties": {} }
+            },
+            {
+                "name": "intel_import_crates_dump",
+                "description": "Stream-import crates.io db-dump.tar.gz (local file or static.crates.io URL) into the local lilyco-search index.",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "file": { "type": "string" },
+                        "url": { "type": "string" },
+                        "limit": { "type": "integer", "minimum": 0 }
+                    }
+                }
             }
         ]
     })
@@ -157,6 +185,15 @@ async fn dispatch_tool(ctx: &AppContext, params: ToolCallParams) -> Result<Value
         "intel_stats" => {
             let store = ctx.open_store().map_err(|e| e.to_string())?;
             serde_json::to_value(store.stats()).map_err(|e| e.to_string())?
+        }
+        "intel_import_crates_dump" => {
+            let args: DumpImportArgs =
+                serde_json::from_value(params.arguments).map_err(|e| e.to_string())?;
+            let res = ctx
+                .run_import_crates_dump(args.file.map(PathBuf::from), &args.url, args.limit)
+                .await
+                .map_err(|e| e.to_string())?;
+            serde_json::to_value(res).map_err(|e| e.to_string())?
         }
         other => return Err(format!("unknown tool: {other}")),
     };

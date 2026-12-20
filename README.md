@@ -20,6 +20,9 @@ cargo run -- search "桌面歌词 悬浮窗"
 # Machine-readable JSON for scripts/agents
 cargo run -- search "全局快捷键" --json
 
+# Stream-import official crates.io db-dump.tar.gz for full offline search (top 20,000 crates, or --limit 0 for all)
+cargo run -- import-crates-dump --limit 20000
+
 # Run as MCP stdio server for AI coding agents
 cargo run -- mcp
 ```

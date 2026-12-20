@@ -1,7 +1,8 @@
 use std::path::{Path, PathBuf};
 
 use intel_connectors::{
-    build_http_client, harvest_crates_io, harvest_github, harvest_local_markdown, harvest_npm,
+    build_http_client, download_crates_dump, harvest_crates_io, harvest_github,
+    harvest_local_markdown, harvest_npm, parse_crates_dump_file,
 };
 use intel_core::{expand_query, IntelItem, RankingConfig, SynonymConfig};
 use intel_index::{IndexError, IntelStore};
@@ -32,6 +33,13 @@ pub struct HarvestSummary {
     pub queries_used: Vec<String>,
     pub ingested: usize,
     pub warnings: Vec<String>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct DumpImportSummary {
+    pub source_path: String,
+    pub downloaded_bytes: Option<u64>,
+    pub ingested: usize,
 }
 
 pub struct AppContext {
@@ -124,6 +132,37 @@ impl AppContext {
             queries_used,
             ingested,
             warnings,
+        })
+    }
+
+    pub async fn run_import_crates_dump(
+        &self,
+        file: Option<PathBuf>,
+        url: &str,
+        limit: usize,
+    ) -> Result<DumpImportSummary, AppError> {
+        let (path, downloaded_bytes) = match file {
+            Some(existing) => (existing, None),
+            None => {
+                std::fs::create_dir_all(&self.data_dir).map_err(|source| {
+                    intel_connectors::ConnectorError::Io {
+                        path: self.data_dir.display().to_string(),
+                        source,
+                    }
+                })?;
+                let dest = self.data_dir.join("crates-db-dump.tar.gz");
+                let client = build_http_client()?;
+                let bytes = download_crates_dump(&client, url, &dest).await?;
+                (dest, Some(bytes))
+            }
+        };
+        let items = parse_crates_dump_file(&path, limit)?;
+        let mut store = self.open_store()?;
+        let ingested = store.upsert_batch(items)?;
+        Ok(DumpImportSummary {
+            source_path: path.display().to_string(),
+            downloaded_bytes,
+            ingested,
         })
     }
 }
