@@ -8,6 +8,8 @@ pub enum SourceKind {
     CratesIo,
     GitHub,
     Npm,
+    PyPi,
+    HackerNews,
     LocalMarkdown,
 }
 
@@ -17,6 +19,8 @@ impl SourceKind {
             Self::CratesIo => "crates_io",
             Self::GitHub => "github",
             Self::Npm => "npm",
+            Self::PyPi => "pypi",
+            Self::HackerNews => "hacker_news",
             Self::LocalMarkdown => "local_markdown",
         }
     }

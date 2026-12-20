@@ -8,7 +8,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use intel_core::{
     expand_query, score_item, summarize_analytics, AnalyticsSummary, IntelItem, RankingConfig,
-    ScoredItem, SourceKind, SynonymConfig,
+    ScoredItem, SynonymConfig,
 };
 use lilyco_search::{
     Engine, IndexSchema, MatchMode, SearchDoc, SearchOptions, SignalKind, Signals,
@@ -199,13 +199,9 @@ impl IntelStore {
     pub fn stats(&self) -> StoreStats {
         let mut by_source: HashMap<String, usize> = HashMap::new();
         for item in self.items.values() {
-            let key = match item.source {
-                SourceKind::CratesIo => "crates_io",
-                SourceKind::GitHub => "github",
-                SourceKind::Npm => "npm",
-                SourceKind::LocalMarkdown => "local_markdown",
-            };
-            *by_source.entry(key.to_string()).or_insert(0) += 1;
+            *by_source
+                .entry(item.source.as_str().to_string())
+                .or_insert(0) += 1;
         }
         StoreStats {
             total_items: self.items.len(),
@@ -324,7 +320,7 @@ fn rebuild_engine<'a>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use intel_core::{HealthTag, MetricSnapshot};
+    use intel_core::{HealthTag, MetricSnapshot, SourceKind};
 
     #[test]
     fn bilingual_search_finds_english_crates_via_synonym_expansion() {

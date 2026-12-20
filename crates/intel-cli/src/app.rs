@@ -2,7 +2,8 @@ use std::path::{Path, PathBuf};
 
 use intel_connectors::{
     build_http_client, download_crates_dump, harvest_crates_io, harvest_github,
-    harvest_local_markdown, harvest_npm, parse_crates_dump_file,
+    harvest_github_rising, harvest_hn, harvest_local_markdown, harvest_npm, harvest_pypi_package,
+    parse_crates_dump_file,
 };
 use intel_core::{expand_query, IntelItem, RankingConfig, SynonymConfig};
 use intel_index::{IndexError, IntelStore};
@@ -102,6 +103,32 @@ impl AppContext {
                         match harvest_github(&client, q, req.limit, gh_token.as_deref()).await {
                             Ok(items) => collected.extend(items),
                             Err(err) => warnings.push(format!("github({q}): {err}")),
+                        }
+                    }
+                }
+                "github_rising" | "trending" => {
+                    for q in &queries_used {
+                        match harvest_github_rising(&client, q, req.limit, gh_token.as_deref()).await
+                        {
+                            Ok(items) => collected.extend(items),
+                            Err(err) => warnings.push(format!("github_rising({q}): {err}")),
+                        }
+                    }
+                }
+                "hn" | "hacker_news" => {
+                    for q in &queries_used {
+                        match harvest_hn(&client, q, req.limit).await {
+                            Ok(items) => collected.extend(items),
+                            Err(err) => warnings.push(format!("hn({q}): {err}")),
+                        }
+                    }
+                }
+                "pypi" => {
+                    for q in &queries_used {
+                        match harvest_pypi_package(&client, q).await {
+                            Ok(Some(item)) => collected.push(item),
+                            Ok(None) => {}
+                            Err(err) => warnings.push(format!("pypi({q}): {err}")),
                         }
                     }
                 }
