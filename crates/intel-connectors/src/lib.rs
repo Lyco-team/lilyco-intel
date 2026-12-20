@@ -1,12 +1,14 @@
 #![forbid(unsafe_code)]
 
 pub mod dump;
+pub mod extra;
 
 use std::fs;
 use std::path::Path;
 use std::time::Duration;
 
 pub use dump::{download_crates_dump, parse_crates_dump_file, DEFAULT_CRATES_DUMP_URL};
+pub use extra::{harvest_github_rising, harvest_hn, harvest_pypi_package, unix_to_iso_date};
 
 use intel_core::{IntelItem, MetricSnapshot, SourceKind};
 use reqwest::Client;
