@@ -3,16 +3,23 @@
 
 extern crate alloc;
 
+pub mod classify;
 pub mod config;
+pub mod dedup;
 pub mod expand;
+pub mod export;
 pub mod model;
 pub mod scoring;
 
+pub use classify::classify_categories;
 pub use config::{
-    LicenseScoreConfig, RankingConfig, SynonymConfig, SynonymGroup, ThresholdConfig, WeightConfig,
-    DEFAULT_RANKING_TOML, DEFAULT_SYNONYMS_TOML,
+    CategoryConfig, CategoryRule, LicenseScoreConfig, RankingConfig, SynonymConfig, SynonymGroup,
+    ThresholdConfig, WeightConfig, DEFAULT_CATEGORIES_TOML, DEFAULT_RANKING_TOML,
+    DEFAULT_SYNONYMS_TOML,
 };
+pub use dedup::{deduplicate_scored, MergedEntity, SourceLink};
 pub use expand::{expand_query, ExpandedQuery};
+pub use export::render_markdown_digest;
 pub use model::{
     AnalyticsSummary, HealthTag, IntelItem, LicenseClass, MetricSnapshot, ScoreBreakdown,
     ScoredItem, SourceKind,
@@ -32,6 +39,7 @@ mod tests {
             repo_url: None,
             description: desc.to_string(),
             keywords: vec!["desktop".to_string()],
+            categories: Vec::new(),
             version: Some("0.4.0".to_string()),
             license: Some(license.to_string()),
             metrics: MetricSnapshot {
@@ -115,5 +123,51 @@ mod tests {
         );
         rising.metrics.total_downloads = 15_000;
         assert_eq!(classify_health(&rising, now, &cfg), HealthTag::HiddenGem);
+    }
+
+    #[test]
+    fn auto_classify_dedup_and_markdown_export_work_end_to_end() {
+        let cat_cfg = CategoryConfig::load_default().expect("categories.toml");
+        let rank_cfg = RankingConfig::load_default().expect("ranking.toml");
+        let now = 1_797_700_000;
+
+        let mut gh = sample_item(
+            "google/osv-scanner",
+            11_000,
+            0,
+            "Apache-2.0",
+            "Vulnerability scanner for OSV and CVE advisories",
+        );
+        gh.source = SourceKind::GitHub;
+        gh.repo_url = Some("https://github.com/google/osv-scanner".into());
+        gh.categories = classify_categories(&gh, &cat_cfg);
+        assert!(gh.categories.contains(&"security/cve".to_string()));
+
+        let mut hn = sample_item(
+            "Show HN: OSV Scanner",
+            300,
+            0,
+            "Apache-2.0",
+            "Vulnerability scanner discussion on HN",
+        );
+        hn.id = "hn:999".into();
+        hn.source = SourceKind::HackerNews;
+        hn.url = "https://news.ycombinator.com/item?id=999".into();
+        hn.repo_url = Some("https://github.com/google/osv-scanner/".into());
+        hn.categories = classify_categories(&hn, &cat_cfg);
+
+        let merged = deduplicate_scored(vec![
+            score_item(gh, 1.0, now, &rank_cfg),
+            score_item(hn, 0.7, now, &rank_cfg),
+        ]);
+        assert_eq!(merged.len(), 1);
+        assert_eq!(merged[0].sources.len(), 2);
+        assert_eq!(merged[0].primary.item.metrics.stars, 11_000);
+
+        let md = render_markdown_digest(&merged, "Test Digest");
+        assert!(md.contains("# Test Digest"));
+        assert!(md.contains("## security/cve (1)"));
+        assert!(md.contains("google/osv-scanner"));
+        assert!(md.contains("hacker_news"));
     }
 }

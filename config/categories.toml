@@ -1,0 +1,32 @@
+# Externalized topic classification rules for lilyco-intel.
+# Items are automatically tagged with all matching category slugs during indexing/analysis.
+
+[[categories]]
+slug = "security/cve"
+label = "Security & CVE Advisories"
+terms = ["cve", "osv", "vulnerability", "advisory", "security bulletin", "kev", "epss", "exploit", "sigma", "提权", "漏洞"]
+
+[[categories]]
+slug = "desktop/system"
+label = "Desktop & OS Interaction"
+terms = ["tray", "hotkey", "overlay", "layer-shell", "window", "clipboard", "notification", "media controls", "mpris", "smtc", "portal", "悬浮窗", "托盘", "快捷键"]
+
+[[categories]]
+slug = "ai/agent-mcp"
+label = "AI Agents & MCP Tooling"
+terms = ["mcp", "agent", "llm", "fingerprint", "lmfpd", "prompt", "rag", "claude", "codex"]
+
+[[categories]]
+slug = "interop/ffi-ipc"
+label = "Cross-Language FFI & IPC"
+terms = ["ffi", "uniffi", "diplomat", "c-abi", "interprocess", "ipc", "wasm", "component model", "sidecar"]
+
+[[categories]]
+slug = "search/indexing"
+label = "Search & Full-Text Indexing"
+terms = ["tantivy", "bm25", "fulltext", "full-text", "search engine", "ngram", "rerank", "全文检索"]
+
+[[categories]]
+slug = "mobile/android-ios"
+label = "Mobile (Android / iOS / OHOS)"
+terms = ["android", "ios", "apk", "aosp", "termux", "harmonyos", "mobile", "root", "bootloader"]

@@ -67,6 +67,8 @@ pub struct IntelItem {
     pub repo_url: Option<String>,
     pub description: String,
     pub keywords: Vec<String>,
+    #[serde(default)]
+    pub categories: Vec<String>,
     pub version: Option<String>,
     pub license: Option<String>,
     pub metrics: MetricSnapshot,
