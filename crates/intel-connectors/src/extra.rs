@@ -59,11 +59,11 @@ pub async fn harvest_hn(
     Ok(resp
         .hits
         .into_iter()
-        .filter_map(|hit| map_hn_hit(hit, query))
+        .filter_map(map_hn_hit)
         .collect())
 }
 
-fn map_hn_hit(hit: HnHit, query: &str) -> Option<IntelItem> {
+fn map_hn_hit(hit: HnHit) -> Option<IntelItem> {
     let title = hit.title?.trim().to_string();
     if title.is_empty() {
         return None;
@@ -89,7 +89,7 @@ fn map_hn_hit(hit: HnHit, query: &str) -> Option<IntelItem> {
         url: hn_url,
         repo_url,
         description: desc,
-        keywords: vec![query.to_string(), "hacker-news".to_string()],
+        keywords: vec!["hacker-news".to_string()],
         version: None,
         license: None,
         metrics: MetricSnapshot {
@@ -263,7 +263,7 @@ mod tests {
             num_comments: Some(34),
             created_at_i: Some(1_797_000_000),
         };
-        let item = map_hn_hit(hit, "overlay").expect("mapped item");
+        let item = map_hn_hit(hit).expect("mapped item");
         assert_eq!(item.source, SourceKind::HackerNews);
         assert_eq!(
             item.repo_url.as_deref(),

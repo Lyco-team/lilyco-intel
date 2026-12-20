@@ -10,6 +10,7 @@ path = "src/main.rs"
 
 [dependencies]
 clap.workspace = true
+futures-util.workspace = true
 intel-connectors = { path = "../intel-connectors" }
 intel-core = { path = "../intel-core" }
 intel-index = { path = "../intel-index" }

@@ -91,4 +91,29 @@ mod tests {
         assert_eq!(analytics.copyleft_warning_count, 1);
         assert_eq!(analytics.stale_or_unmaintained, 1);
     }
+
+    #[test]
+    fn zero_star_crate_needs_high_recent_ratio_for_hidden_gem() {
+        let cfg = RankingConfig::load_default().expect("ranking.toml");
+        let now = 1_797_700_000;
+        let mut mature = sample_item(
+            "ic-drbg",
+            0,
+            18_000,
+            "Apache-2.0",
+            "SP 800-90A DRBG implementation",
+        );
+        mature.metrics.total_downloads = 500_000;
+        assert_eq!(classify_health(&mature, now, &cfg), HealthTag::Active);
+
+        let mut rising = sample_item(
+            "waterkit-hotkey",
+            0,
+            13_000,
+            "MIT OR Apache-2.0",
+            "Cross-platform global hotkeys",
+        );
+        rising.metrics.total_downloads = 15_000;
+        assert_eq!(classify_health(&rising, now, &cfg), HealthTag::HiddenGem);
+    }
 }
