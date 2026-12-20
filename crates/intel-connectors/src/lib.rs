@@ -144,6 +144,7 @@ pub async fn harvest_crates_io(
             repo_url: row.repository,
             description: row.description.unwrap_or_default().trim().to_string(),
             keywords: Vec::new(),
+            categories: Vec::new(),
             version: row.newest_version,
             license: None,
             metrics: MetricSnapshot {
@@ -233,6 +234,7 @@ pub async fn harvest_github(
             url: row.html_url,
             description: row.description.unwrap_or_default().trim().to_string(),
             keywords: row.topics.unwrap_or_default(),
+            categories: Vec::new(),
             version: None,
             license: row.license.and_then(|l| l.spdx_id),
             metrics: MetricSnapshot {
@@ -324,6 +326,7 @@ pub async fn harvest_npm(
                 repo_url,
                 description: pkg.description.unwrap_or_default().trim().to_string(),
                 keywords: pkg.keywords.unwrap_or_default(),
+                categories: Vec::new(),
                 version: pkg.version,
                 license: None,
                 metrics: MetricSnapshot {
@@ -387,6 +390,7 @@ pub fn harvest_local_markdown(path: &Path) -> Result<Vec<IntelItem>, ConnectorEr
             url,
             description,
             keywords: vec!["curated".to_string()],
+            categories: Vec::new(),
             version: None,
             license,
             metrics: MetricSnapshot {

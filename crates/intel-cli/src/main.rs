@@ -49,6 +49,22 @@ enum Commands {
         query: String,
         #[arg(long, default_value_t = 10)]
         limit: usize,
+        /// Optional category slug filter (e.g. security/cve, desktop/system)
+        #[arg(long)]
+        category: Option<String>,
+    },
+    /// Export deduplicated, categorized high-value digest (Markdown or JSON)
+    Export {
+        #[arg(long, default_value = "markdown")]
+        format: String,
+        #[arg(long, default_value = "Lilyco Intel Curated Digest")]
+        title: String,
+        #[arg(long)]
+        category: Option<String>,
+        #[arg(long, default_value_t = 50)]
+        limit: usize,
+        #[arg(long)]
+        output: Option<PathBuf>,
     },
     /// Analyze top high-value items & hidden gems across the local store
     Analyze {
@@ -127,10 +143,20 @@ async fn run(ctx: AppContext, command: Commands, as_json: bool) -> Result<(), St
                 }
             }
         }
-        Commands::Search { query, limit } => {
+        Commands::Search {
+            query,
+            limit,
+            category,
+        } => {
             let store = ctx.open_store().map_err(|e| e.to_string())?;
             let res = store
-                .search(&query, limit, &ctx.ranking, &ctx.synonyms)
+                .search_filtered(
+                    &query,
+                    limit,
+                    category.as_deref(),
+                    &ctx.ranking,
+                    &ctx.synonyms,
+                )
                 .map_err(|e| e.to_string())?;
             if as_json {
                 println!(
@@ -161,6 +187,32 @@ async fn run(ctx: AppContext, command: Commands, as_json: bool) -> Result<(), St
                         h.item.url
                     );
                 }
+            }
+        }
+        Commands::Export {
+            format,
+            title,
+            category,
+            limit,
+            output,
+        } => {
+            let store = ctx.open_store().map_err(|e| e.to_string())?;
+            let entities =
+                store.export_entities(&ctx.ranking, &ctx.categories, category.as_deref(), limit);
+            let rendered = if format.eq_ignore_ascii_case("json") || as_json {
+                serde_json::to_string_pretty(&entities).map_err(|e| e.to_string())?
+            } else {
+                intel_core::render_markdown_digest(&entities, &title)
+            };
+            if let Some(path) = output {
+                std::fs::write(&path, &rendered).map_err(|e| e.to_string())?;
+                println!(
+                    "Exported {} deduplicated entities to {}",
+                    entities.len(),
+                    path.display()
+                );
+            } else {
+                println!("{rendered}");
             }
         }
         Commands::Analyze { limit } => {

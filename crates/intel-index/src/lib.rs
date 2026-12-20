@@ -7,8 +7,9 @@ use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use intel_core::{
-    expand_query, score_item, summarize_analytics, AnalyticsSummary, IntelItem, RankingConfig,
-    ScoredItem, SynonymConfig,
+    classify_categories, deduplicate_scored, expand_query, score_item, summarize_analytics,
+    AnalyticsSummary, CategoryConfig, IntelItem, MergedEntity, RankingConfig, ScoredItem,
+    SynonymConfig,
 };
 use lilyco_search::{
     Engine, IndexSchema, MatchMode, SearchDoc, SearchOptions, SignalKind, Signals,
@@ -43,6 +44,7 @@ pub struct IntelSearchResponse {
 pub struct StoreStats {
     pub total_items: usize,
     pub by_source: HashMap<String, usize>,
+    pub by_category: HashMap<String, usize>,
     pub index_bytes: u64,
 }
 
@@ -100,11 +102,21 @@ impl IntelStore {
         })
     }
 
-    pub fn upsert_batch(&mut self, incoming: Vec<IntelItem>) -> Result<usize, IndexError> {
+    pub fn upsert_batch_with_categories(
+        &mut self,
+        incoming: Vec<IntelItem>,
+        categories: &CategoryConfig,
+    ) -> Result<usize, IndexError> {
         let mut added_or_updated = 0usize;
-        for item in incoming {
+        for mut item in incoming {
+            item.categories = classify_categories(&item, categories);
             self.items.insert(item.id.clone(), item);
             added_or_updated += 1;
+        }
+        for item in self.items.values_mut() {
+            if item.categories.is_empty() {
+                item.categories = classify_categories(item, categories);
+            }
         }
         apply_corroboration(&mut self.items);
         save_items_atomic(&self.root.join("items.jsonl"), self.items.values())?;
@@ -112,10 +124,26 @@ impl IntelStore {
         Ok(added_or_updated)
     }
 
+    pub fn upsert_batch(&mut self, incoming: Vec<IntelItem>) -> Result<usize, IndexError> {
+        let default_cats = CategoryConfig::load_default().unwrap_or_default();
+        self.upsert_batch_with_categories(incoming, &default_cats)
+    }
+
     pub fn search(
         &self,
         query: &str,
         limit: usize,
+        ranking: &RankingConfig,
+        synonyms: &SynonymConfig,
+    ) -> Result<IntelSearchResponse, IndexError> {
+        self.search_filtered(query, limit, None, ranking, synonyms)
+    }
+
+    pub fn search_filtered(
+        &self,
+        query: &str,
+        limit: usize,
+        category: Option<&str>,
         ranking: &RankingConfig,
         synonyms: &SynonymConfig,
     ) -> Result<IntelSearchResponse, IndexError> {
@@ -128,7 +156,7 @@ impl IntelStore {
                 term,
                 &SearchOptions {
                     mode: MatchMode::Relaxed,
-                    limit: cap * 2,
+                    limit: cap * 3,
                     ..Default::default()
                 },
             )?;
@@ -154,10 +182,20 @@ impl IntelStore {
         }
 
         let now = now_unix();
+        let cat_filter = category.map(str::trim).filter(|c| !c.is_empty());
         let mut scored: Vec<ScoredItem> = best_rel
             .into_iter()
             .filter_map(|(id, rel)| {
                 let item = self.items.get(&id)?.clone();
+                if let Some(target_cat) = cat_filter {
+                    if !item
+                        .categories
+                        .iter()
+                        .any(|c| c.eq_ignore_ascii_case(target_cat))
+                    {
+                        return None;
+                    }
+                }
                 Some(score_item(item, rel, now, ranking))
             })
             .collect();
@@ -179,6 +217,40 @@ impl IntelStore {
         })
     }
 
+    pub fn export_entities(
+        &self,
+        ranking: &RankingConfig,
+        categories: &CategoryConfig,
+        category: Option<&str>,
+        limit: usize,
+    ) -> Vec<MergedEntity> {
+        let now = now_unix();
+        let cat_filter = category.map(str::trim).filter(|c| !c.is_empty());
+        let scored: Vec<ScoredItem> = self
+            .items
+            .values()
+            .cloned()
+            .filter_map(|mut item| {
+                if item.categories.is_empty() {
+                    item.categories = classify_categories(&item, categories);
+                }
+                if let Some(target_cat) = cat_filter {
+                    if !item
+                        .categories
+                        .iter()
+                        .any(|c| c.eq_ignore_ascii_case(target_cat))
+                    {
+                        return None;
+                    }
+                }
+                Some(score_item(item, 0.5, now, ranking))
+            })
+            .collect();
+        let mut merged = deduplicate_scored(scored);
+        merged.truncate(limit.clamp(1, 500));
+        merged
+    }
+
     pub fn analyze_all(&self, ranking: &RankingConfig, limit: usize) -> Vec<ScoredItem> {
         let now = now_unix();
         let mut scored: Vec<ScoredItem> = self
@@ -198,14 +270,23 @@ impl IntelStore {
 
     pub fn stats(&self) -> StoreStats {
         let mut by_source: HashMap<String, usize> = HashMap::new();
+        let mut by_category: HashMap<String, usize> = HashMap::new();
         for item in self.items.values() {
             *by_source
                 .entry(item.source.as_str().to_string())
                 .or_insert(0) += 1;
+            if item.categories.is_empty() {
+                *by_category.entry("uncategorized".to_string()).or_insert(0) += 1;
+            } else {
+                for cat in &item.categories {
+                    *by_category.entry(cat.clone()).or_insert(0) += 1;
+                }
+            }
         }
         StoreStats {
             total_items: self.items.len(),
             by_source,
+            by_category,
             index_bytes: lilyco_search::dir_size(self.root.join("idx")),
         }
     }
@@ -337,6 +418,7 @@ mod tests {
                     repo_url: Some("https://github.com/tauri-apps/tao".into()),
                     description: "Cross-platform windowing with always-on-top and click-through overlay".into(),
                     keywords: vec!["window".into(), "overlay".into()],
+                    categories: Vec::new(),
                     version: Some("0.38.0".into()),
                     license: Some("Apache-2.0".into()),
                     metrics: MetricSnapshot {
@@ -356,6 +438,7 @@ mod tests {
                     repo_url: None,
                     description: "UNMAINTAINED layer-shell wrapper".into(),
                     keywords: vec!["layer-shell".into()],
+                    categories: Vec::new(),
                     version: Some("0.8.2".into()),
                     license: Some("MIT".into()),
                     metrics: MetricSnapshot {

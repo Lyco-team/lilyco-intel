@@ -6,7 +6,7 @@ use intel_connectors::{
     harvest_github, harvest_github_rising, harvest_hn, harvest_local_markdown, harvest_npm,
     harvest_pypi_package, parse_crates_dump_file,
 };
-use intel_core::{expand_query, IntelItem, RankingConfig, SynonymConfig};
+use intel_core::{expand_query, CategoryConfig, IntelItem, RankingConfig, SynonymConfig};
 use intel_index::{IndexError, IntelStore};
 use serde::Serialize;
 
@@ -48,6 +48,7 @@ pub struct AppContext {
     pub data_dir: PathBuf,
     pub ranking: RankingConfig,
     pub synonyms: SynonymConfig,
+    pub categories: CategoryConfig,
 }
 
 impl AppContext {
@@ -64,10 +65,17 @@ impl AppContext {
             }
             _ => SynonymConfig::load_default()?,
         };
+        let categories = match config_dir {
+            Some(dir) if dir.join("categories.toml").exists() => {
+                CategoryConfig::load_from_path(&dir.join("categories.toml"))?
+            }
+            _ => CategoryConfig::load_default()?,
+        };
         Ok(Self {
             data_dir,
             ranking,
             synonyms,
+            categories,
         })
     }
 
@@ -148,7 +156,7 @@ impl AppContext {
         }
 
         let mut store = self.open_store()?;
-        let ingested = store.upsert_batch(collected)?;
+        let ingested = store.upsert_batch_with_categories(collected, &self.categories)?;
         Ok(HarvestSummary {
             query: req.query,
             queries_used,
@@ -180,7 +188,7 @@ impl AppContext {
         };
         let items = parse_crates_dump_file(&path, limit)?;
         let mut store = self.open_store()?;
-        let ingested = store.upsert_batch(items)?;
+        let ingested = store.upsert_batch_with_categories(items, &self.categories)?;
         Ok(DumpImportSummary {
             source_path: path.display().to_string(),
             downloaded_bytes,

@@ -90,6 +90,7 @@ fn map_hn_hit(hit: HnHit) -> Option<IntelItem> {
         repo_url,
         description: desc,
         keywords: vec!["hacker-news".to_string()],
+        categories: Vec::new(),
         version: None,
         license: None,
         metrics: MetricSnapshot {
@@ -198,6 +199,7 @@ fn map_pypi_resp(parsed: PypiResp) -> IntelItem {
         repo_url,
         description: info.summary.unwrap_or_default().trim().to_string(),
         keywords,
+        categories: Vec::new(),
         version: info.version,
         license: info.license.filter(|l| !l.trim().is_empty()),
         metrics: MetricSnapshot {

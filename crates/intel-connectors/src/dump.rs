@@ -250,6 +250,7 @@ pub fn parse_crates_dump_file(
                 repo_url: meta.repository,
                 description: meta.description,
                 keywords: vec!["crates.io".to_string()],
+                categories: Vec::new(),
                 version: ver.as_ref().map(|v| v.num.clone()),
                 license: ver.and_then(|v| v.license),
                 metrics: MetricSnapshot {

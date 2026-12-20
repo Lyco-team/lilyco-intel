@@ -43,6 +43,28 @@ struct SearchArgs {
     query: String,
     #[serde(default = "default_limit")]
     limit: usize,
+    category: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct ExportArgs {
+    #[serde(default = "default_export_format")]
+    format: String,
+    #[serde(default = "default_export_title")]
+    title: String,
+    category: Option<String>,
+    #[serde(default = "default_export_limit")]
+    limit: usize,
+}
+
+fn default_export_format() -> String {
+    "markdown".to_string()
+}
+fn default_export_title() -> String {
+    "Lilyco Intel Curated Digest".to_string()
+}
+fn default_export_limit() -> usize {
+    50
 }
 
 #[derive(Deserialize)]
@@ -100,7 +122,8 @@ fn tool_definitions() -> Value {
                     "required": ["query"],
                     "properties": {
                         "query": { "type": "string" },
-                        "limit": { "type": "integer", "minimum": 1, "maximum": 100 }
+                        "limit": { "type": "integer", "minimum": 1, "maximum": 100 },
+                        "category": { "type": "string" }
                     }
                 }
             },
@@ -145,6 +168,19 @@ fn tool_definitions() -> Value {
                         "limit": { "type": "integer", "minimum": 0 }
                     }
                 }
+            },
+            {
+                "name": "intel_export",
+                "description": "Export deduplicated, categorized high-value digest in Markdown or JSON.",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "format": { "type": "string", "enum": ["markdown", "json"] },
+                        "title": { "type": "string" },
+                        "category": { "type": "string" },
+                        "limit": { "type": "integer", "minimum": 1, "maximum": 500 }
+                    }
+                }
             }
         ]
     })
@@ -157,7 +193,13 @@ async fn dispatch_tool(ctx: &AppContext, params: ToolCallParams) -> Result<Value
                 serde_json::from_value(params.arguments).map_err(|e| e.to_string())?;
             let store = ctx.open_store().map_err(|e| e.to_string())?;
             let res = store
-                .search(&args.query, args.limit, &ctx.ranking, &ctx.synonyms)
+                .search_filtered(
+                    &args.query,
+                    args.limit,
+                    args.category.as_deref(),
+                    &ctx.ranking,
+                    &ctx.synonyms,
+                )
                 .map_err(|e| e.to_string())?;
             serde_json::to_value(res).map_err(|e| e.to_string())?
         }
@@ -194,6 +236,25 @@ async fn dispatch_tool(ctx: &AppContext, params: ToolCallParams) -> Result<Value
                 .await
                 .map_err(|e| e.to_string())?;
             serde_json::to_value(res).map_err(|e| e.to_string())?
+        }
+        "intel_export" => {
+            let args: ExportArgs =
+                serde_json::from_value(params.arguments).map_err(|e| e.to_string())?;
+            let store = ctx.open_store().map_err(|e| e.to_string())?;
+            let entities = store.export_entities(
+                &ctx.ranking,
+                &ctx.categories,
+                args.category.as_deref(),
+                args.limit,
+            );
+            if args.format.eq_ignore_ascii_case("json") {
+                serde_json::to_value(entities).map_err(|e| e.to_string())?
+            } else {
+                json!({
+                    "count": entities.len(),
+                    "markdown": intel_core::render_markdown_digest(&entities, &args.title)
+                })
+            }
         }
         other => return Err(format!("unknown tool: {other}")),
     };
